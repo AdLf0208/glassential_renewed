@@ -24,5 +24,10 @@
       "type": "boolean"
     }
   },
-  "item": true
+  "item": true,
+  "collision_context_shapes": {
+    "player": {
+      "default": []
+    }
+  }
 }

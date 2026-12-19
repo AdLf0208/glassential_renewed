@@ -23,6 +23,22 @@
     "glassential:glass_lava_lamp",
     "glassential:glass_lava_lamp_tinted",
     "glassential:glass_glowstone_lamp",
-    "glassential:glass_glowstone_lamp_tinted"
+    "glassential:glass_glowstone_lamp_tinted",
+    "glassential:glass_dark_ethereal_pane",
+    "glassential:glass_dark_ethereal_reverse_pane",
+    "glassential:glass_ethereal_pane",
+    "glassential:glass_ethereal_reverse_pane",
+    "glassential:glass_redstone_pane",
+    "glassential:glass_redstone_tinted_pane",
+    "glassential:glass_ghostly_pane",
+    "glassential:glass_light_pane",
+    "glassential:glass_light_tinted_pane",
+    "glassential:colorable_glass_pane",
+    "glassential:colorable_stained_glass_pane",
+    "glassential:colorable_glass_slab",
+    "glassential:colorable_stained_glass_slab",
+    "glassential:glass_slab",
+    "glassential:one_way_glass",
+    "glassential:tinted_one_way_glass"
   ]
 }

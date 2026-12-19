@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "01",
+    "23",
+    "45"
+  ],
+  "key": {
+    "0": "minecraft:orange_stained_glass",
+    "1": "minecraft:orange_stained_glass",
+    "2": "minecraft:orange_stained_glass",
+    "3": "minecraft:orange_stained_glass",
+    "4": "minecraft:orange_stained_glass",
+    "5": "minecraft:orange_stained_glass"
+  },
+  "result": {
+    "id": "glassential:orange_glass_door",
+    "count": 3
+  }
+}

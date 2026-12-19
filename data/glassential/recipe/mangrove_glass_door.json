@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "minecraft:mangrove_door",
+    "minecraft:glass_pane"
+  ],
+  "result": {
+    "id": "glassential:mangrove_glass_door"
+  }
+}

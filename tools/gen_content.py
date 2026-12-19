@@ -116,6 +116,13 @@ LAMPS = {
     "glass_glowstone_lamp_tinted",
 }
 CLEAR_FLUID = {"clear_fluid_glass", "clear_fluid_fake_glass"}
+# The two full cubes the colour-able block entity renderer draws (so the brush
+# colour can tint the whole model): their static model is off and they never
+# occlude. The ten shapes keep their model; their tint is a recorded gap.
+COLORABLE_CUBES = {"colorable_glass", "colorable_stained_glass"}
+# The brush item (`GlassentialBlocks.java:402-403`), in the functional tab
+# (`Glassential.java:51`), with upstream's item model, texture and recipe.
+PAINTER = "glass_painter"
 # Upstream marks obsidian glass `requiresCorrectToolForDrops`
 # (`GlassentialBlocks.java:196-198`) but its datagen never puts it in a
 # mineable tag, so no tool is "correct". The port adds the pickaxe tag so the
@@ -228,6 +235,11 @@ def main() -> None:
     out = args.out
     if not (assets / "blockstates").is_dir():
         raise SystemExit(f"no upstream assets under {assets}")
+    # Later generators (gen_shapes, gen_oneway) and the tooltip slice add lang
+    # keys; read them before the wipe so a full chain run reproduces the
+    # delivered lang instead of dropping them.
+    lang_path = out / "assets/glassential/lang/en_us.json"
+    existing_lang = json.loads(lang_path.read_text()) if lang_path.is_file() else {}
     if out.exists():
         for sub in ("assets", "data"):
             shutil.rmtree(out / sub, ignore_errors=True)
@@ -278,7 +290,22 @@ def main() -> None:
             )
             sprite = f"block/{vid}_item"
             force = render_type(assets, name) != "cutout"
+        # The sprite is a Glassential texture: an unnamespaced name would resolve
+        # to minecraft:block/… and the icon would be missing (0.2.0 review repair).
+        if not sprite.startswith(("glassential:", "minecraft:")):
+            sprite = f"glassential:{sprite}"
         write_json(item_target, cube_all(sprite, force))
+    # The brush item's own model and texture (no blockstate names them).
+    painter_model = out / "assets/glassential/models/item" / f"{PAINTER}.json"
+    shutil.copyfile(assets / "models/item" / f"{PAINTER}.json", painter_model)
+    copied_models.append(painter_model)
+    painter_texture = out / "assets/glassential/textures/item" / f"{PAINTER}.png"
+    painter_texture.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(assets / "textures/item" / f"{PAINTER}.png", painter_texture)
+    write_json(
+        out / "assets/glassential/items" / f"{PAINTER}.json",
+        {"model": {"type": "minecraft:model", "model": f"glassential:item/{PAINTER}"}},
+    )
     while models:
         name = models.pop()
         target = out / "assets/glassential/models" / f"{name}.json"
@@ -319,6 +346,18 @@ def main() -> None:
             declaration["properties"] = properties
         if vid in STATE_PROPERTIES:
             declaration["state_properties"] = STATE_PROPERTIES[vid]
+        if vid in COLORABLE_CUBES:
+            # The block entity renderer draws the cube, so the static model is off;
+            # glass never occludes its neighbours. The stored Light mode answers
+            # through the light_emission part, which the light engine asks only
+            # for a block declaring dynamic light.
+            properties = {
+                **declaration.get("properties", {}),
+                "occludes": False,
+                "dynamic_light": True,
+            }
+            properties["render_shape"] = "ENTITYBLOCK_ANIMATED"
+            declaration["properties"] = properties
         declaration["item"] = True
         write_json(out / "data/glassential/horizon/block" / f"{vid}.json", declaration)
         total_states += states
@@ -344,6 +383,16 @@ def main() -> None:
     if total_states != 153:
         raise SystemExit(f"state total {total_states} != 153")
 
+    # The brush: a plain item (no block), upstream's shaped recipe, one tab slot.
+    write_json(
+        out / "data/glassential/horizon/item" / f"{PAINTER}.json",
+        {"template": "minecraft:stick"},
+    )
+    write_json(
+        out / "data/glassential/recipe" / f"{PAINTER}.json",
+        upgrade_recipe(json.loads((recipes / f"{PAINTER}.json").read_text())),
+    )
+
     ids = [v[0] for v in VARIANTS]
     write_json(
         out / "data/minecraft/tags/block/impermeable.json",
@@ -361,8 +410,17 @@ def main() -> None:
         out / "data/minecraft/tags/block/mineable/pickaxe.json",
         {"values": [f"glassential:{v[0]}" for v in VARIANTS if v[0] in PICKAXE]},
     )
+    # Upstream's fluid tag (`GlassentialTags.java:60`), filled with water by
+    # `GlassentialFluid.java:23`; src/fluid.rs is the rule that reads it as the
+    # fluid ids whose faces the clear-fluid glasses hide.
+    write_json(
+        out / "data/glassential/tags/fluid/clear_fluid_glass_fluids.json",
+        {"values": ["#minecraft:water"]},
+    )
     for tab, suffix in (("functional", ""), ("blocks", "_misc")):
         items = [f"glassential:{v[0]}" for v in VARIANTS if v[5] == tab]
+        if tab == "functional":
+            items.append(f"glassential:{PAINTER}")
         write_json(
             out / "data/glassential/horizon/creative_tab" / f"glassential_tab{suffix}.json",
             {"title": TAB_TITLES[tab], "icon": TAB_ICONS[tab], "items": items},
@@ -370,7 +428,9 @@ def main() -> None:
 
     # -------------------------------------------------------------- lang
     upstream_lang = json.loads((assets / "lang/en_us.json").read_text())
-    lang = {f"block.glassential.{vid}": upstream_lang[f"block.glassential.{vid}"] for vid in ids}
+    lang = dict(existing_lang)
+    lang.update({f"block.glassential.{vid}": upstream_lang[f"block.glassential.{vid}"] for vid in ids})
+    lang[f"item.glassential.{PAINTER}"] = upstream_lang[f"item.glassential.{PAINTER}"]
     lang["itemGroup.glassential"] = TAB_TITLES["functional"]
     lang["itemGroup.glassential_misc"] = TAB_TITLES["blocks"]
     write_json(out / "assets/glassential/lang/en_us.json", lang)

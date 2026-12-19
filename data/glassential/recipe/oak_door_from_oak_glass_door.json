@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "glassential:oak_glass_door"
+  ],
+  "result": {
+    "id": "minecraft:oak_door"
+  }
+}

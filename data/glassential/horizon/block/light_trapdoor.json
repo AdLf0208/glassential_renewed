@@ -1,0 +1,7 @@
+{
+  "template": "minecraft:oak_trapdoor",
+  "properties": {
+    "light": 15
+  },
+  "item": true
+}
