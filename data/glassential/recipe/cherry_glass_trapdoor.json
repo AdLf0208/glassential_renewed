@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "minecraft:cherry_trapdoor",
+    "minecraft:glass_pane"
+  ],
+  "result": {
+    "id": "glassential:cherry_glass_trapdoor"
+  }
+}

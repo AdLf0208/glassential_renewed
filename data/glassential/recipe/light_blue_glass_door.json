@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "01",
+    "23",
+    "45"
+  ],
+  "key": {
+    "0": "minecraft:light_blue_stained_glass",
+    "1": "minecraft:light_blue_stained_glass",
+    "2": "minecraft:light_blue_stained_glass",
+    "3": "minecraft:light_blue_stained_glass",
+    "4": "minecraft:light_blue_stained_glass",
+    "5": "minecraft:light_blue_stained_glass"
+  },
+  "result": {
+    "id": "glassential:light_blue_glass_door",
+    "count": 3
+  }
+}

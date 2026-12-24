@@ -1,0 +1,14 @@
+{
+  "template": "minecraft:glass_pane",
+  "state_properties": {
+    "lit": {
+      "type": "boolean"
+    }
+  },
+  "properties": {
+    "render_shape": "ENTITYBLOCK_ANIMATED",
+    "dynamic_light": true
+  },
+  "shapes_from_block_entity": true,
+  "item": true
+}

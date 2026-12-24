@@ -1,7 +1,7 @@
 id = "glassential"
 name = "Glassential Renewed"
-version = "0.2.2"
-description = """Twenty-four full-cube glasses for 26.3: ethereal, ghostly, luminous, redstone, smart, stone, ice, iron, obsidian, gravity, clear-fluid and lamp glasses, with their silk-touch loot, recipes, tags and creative tabs."""
+version = "0.2.33"
+description = """Twenty-four full-cube glasses for 26.4.1: ethereal, ghostly, luminous, redstone, smart, stone, ice, iron, obsidian, gravity, clear-fluid and lamp glasses, with their silk-touch loot, recipes, tags and creative tabs."""
 authors = ["Big_Energy (upstream)", "Horizon native mod contributors"]
 # The SDK package (mod API 0.2): one flat .hmod carrying the blocks in data/ and assets/,
 # the carried glass registry in src/runtime.rs and the server glue in src/support.rs. The id
@@ -16,6 +16,6 @@ homepage = "https://github.com/bigenergy/glassential-renewed"
 issues = "https://github.com/bigenergy/glassential-renewed/issues"
 
 [native]
-game = "26.3"
-horizon = "0a875da91dbb0fdcb7ba8c42c11341aa229af51a"
-mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+game = "26.4.1"
+horizon = "ee172b7b26ebc080a62d0914363e5e3c4de68c84"
+mixins = "4b21053b491513f3991272cca1898e39889de06c"

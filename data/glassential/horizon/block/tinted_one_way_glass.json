@@ -1,0 +1,25 @@
+{
+  "template": "minecraft:tinted_glass",
+  "properties": {
+    "hardness": 0.3,
+    "occludes": false,
+    "render_shape": "ENTITYBLOCK_ANIMATED"
+  },
+  "state_properties": {
+    "opaque_face": {
+      "type": "enum",
+      "values": [
+        "down",
+        "up",
+        "north",
+        "south",
+        "west",
+        "east"
+      ]
+    }
+  },
+  "default_state": {
+    "opaque_face": "north"
+  },
+  "item": true
+}

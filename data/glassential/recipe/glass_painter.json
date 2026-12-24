@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "RGB",
+    " D ",
+    " E "
+  ],
+  "key": {
+    "R": "minecraft:red_dye",
+    "G": "minecraft:green_dye",
+    "B": "minecraft:blue_dye",
+    "D": "minecraft:stick",
+    "E": "minecraft:quartz"
+  },
+  "result": {
+    "id": "glassential:glass_painter",
+    "count": 1
+  }
+}

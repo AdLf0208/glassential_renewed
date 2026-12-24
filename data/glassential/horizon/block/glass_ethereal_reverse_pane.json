@@ -1,0 +1,15 @@
+{
+  "template": "minecraft:glass_pane",
+  "item": true,
+  "collision_context_shapes": {
+    "item": {
+      "default": []
+    },
+    "living": {
+      "default": []
+    },
+    "other": {
+      "default": []
+    }
+  }
+}

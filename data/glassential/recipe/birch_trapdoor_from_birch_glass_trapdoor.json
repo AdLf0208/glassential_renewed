@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    "glassential:birch_glass_trapdoor"
+  ],
+  "result": {
+    "id": "minecraft:birch_trapdoor"
+  }
+}

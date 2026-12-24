@@ -1,0 +1,7 @@
+{
+  "template": "minecraft:oak_door",
+  "properties": {
+    "light": 15
+  },
+  "item": true
+}

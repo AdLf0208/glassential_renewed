@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "glassential:glass_ethereal_reverse"
+  },
+  "result": {
+    "id": "glassential:ethereal_reverse_trapdoor",
+    "count": 2
+  }
+}

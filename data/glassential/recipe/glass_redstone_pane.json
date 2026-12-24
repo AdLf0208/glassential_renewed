@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "   ",
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": "glassential:glass_redstone"
+  },
+  "result": {
+    "id": "glassential:glass_redstone_pane",
+    "count": 16
+  }
+}

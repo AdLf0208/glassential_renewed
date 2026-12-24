@@ -1,0 +1,16 @@
+{
+  "template": "minecraft:stone_slab",
+  "state_properties": {
+    "lit": {
+      "type": "boolean"
+    }
+  },
+  "properties": {
+    "hardness": 0.3,
+    "explosion_resistance": 0.3,
+    "render_shape": "ENTITYBLOCK_ANIMATED",
+    "dynamic_light": true
+  },
+  "shapes_from_block_entity": true,
+  "item": true
+}

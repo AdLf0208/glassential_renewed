@@ -13,7 +13,9 @@ and asserts, against the upstream 3.4.7 recipes:
    `glassential:glass_ethereal` (shapeless);
 4. one `glassential:glass_dark_ethereal` -> one
    `glassential:glass_dark_ethereal_reverse` (shapeless);
-5. the stick controls leave the result empty.
+5. red/green/blue dye over a stick over quartz -> one
+   `glassential:glass_painter` (shaped, upstream's brush recipe);
+6. the stick controls leave the result empty.
 
 Exits 1 with the observed result on the first mismatch.
 """
@@ -191,6 +193,28 @@ def main():
         "1 stick",
         [("minecraft:stick", 1)],
         [("minecraft:stick", "right", [str(FIRST_FIVE[0])])],
+    )
+
+    # 5. The brush: red/green/blue dye over a stick over quartz (upstream's
+    # shaped `glass_painter` recipe).
+    check(
+        "red+green+blue dye, stick, quartz",
+        [
+            ("minecraft:red_dye", 1),
+            ("minecraft:green_dye", 1),
+            ("minecraft:blue_dye", 1),
+            ("minecraft:stick", 1),
+            ("minecraft:quartz", 1),
+        ],
+        [
+            ("minecraft:red_dye", "right", ["100"]),
+            ("minecraft:green_dye", "right", ["101"]),
+            ("minecraft:blue_dye", "right", ["102"]),
+            ("minecraft:stick", "right", ["104"]),
+            ("minecraft:quartz", "right", ["107"]),
+        ],
+        "glassential:glass_painter",
+        1,
     )
 
     run("close")

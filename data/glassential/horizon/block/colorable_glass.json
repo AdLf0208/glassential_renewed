@@ -5,5 +5,11 @@
       "type": "boolean"
     }
   },
+  "properties": {
+    "occludes": false,
+    "dynamic_light": true,
+    "render_shape": "ENTITYBLOCK_ANIMATED"
+  },
+  "shapes_from_block_entity": true,
   "item": true
 }

@@ -9,11 +9,17 @@ one-way glasses are deferred (custom baked model).
 The models, blockstates, textures and `.mcmeta` files are copied byte for
 byte from the upstream 1.21.1 checkout; Horizon reads Fusion connected
 textures (`crates/horizon-client-render/src/fusion.rs`), so the CTM sheets and
-their metadata stay as the author wrote them. What is rewritten:
+their metadata stay as the author wrote them. One exception: the author's
+full-layout sheets are 128x128 (8 tile rows) while Fusion's full template is
+8x6, and the pin's tile cutter refuses a sheet whose height is not an exact
+multiple of the grid, so such a sheet is cut to its layout's grid (the rows
+past the template can never be indexed). What is rewritten:
 
 - `data/glassential/recipe/*.json` from the 1.21.1 ingredient objects to the
   26.3 string form (`{"item": X}` -> `"X"`, `{"tag": T}` -> `"#T"`), the same
-  upgrade the author's own 26.3 branch applies;
+  upgrade the author's own 26.3 branch applies; one file per upstream recipe
+  whose result is a carried cube (a block may have several - the alternate
+  ethereal conversions), under the upstream file name;
 - loot tables in 26.3's one-condition pool form, `dropWhenSilkTouch` for every
   glass (`GlassentialBlockLoot.java:19-31`);
 - `assets/glassential/items/<id>.json` item definitions (26.3 moved them out
@@ -116,6 +122,13 @@ LAMPS = {
     "glass_glowstone_lamp_tinted",
 }
 CLEAR_FLUID = {"clear_fluid_glass", "clear_fluid_fake_glass"}
+# The two full cubes the colour-able block entity renderer draws (so the brush
+# colour can tint the whole model): their static model is off and they never
+# occlude. The ten shapes keep their model; their tint is a recorded gap.
+COLORABLE_CUBES = {"colorable_glass", "colorable_stained_glass"}
+# The brush item (`GlassentialBlocks.java:402-403`), in the functional tab
+# (`Glassential.java:51`), with upstream's item model, texture and recipe.
+PAINTER = "glass_painter"
 # Upstream marks obsidian glass `requiresCorrectToolForDrops`
 # (`GlassentialBlocks.java:196-198`) but its datagen never puts it in a
 # mineable tag, so no tool is "correct". The port adds the pickaxe tag so the
@@ -128,6 +141,56 @@ def crop_tile(source: Path, target: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(source) as image:
         image.crop((0, 0, 16, 16)).save(target)
+
+
+# A Fusion layout's tile grid, as `horizon-optifine`'s fusion::layout has it.
+FUSION_GRIDS = {
+    "pieced": (5, 1),
+    "simple": (4, 4),
+    "full": (8, 6),
+    "vertical": (1, 4),
+    "horizontal": (4, 1),
+    "compact": (5, 1),
+    "overlay": (6, 3),
+}
+
+
+def fusion_grid(meta: Path) -> tuple[int, int] | None:
+    """The tile grid a texture's Fusion `.mcmeta` names, or None."""
+    if not meta.is_file():
+        return None
+    fusion = json.loads(meta.read_text()).get("fusion") or {}
+    if fusion.get("type") != "connecting":
+        return None
+    return FUSION_GRIDS.get(fusion.get("layout", ""))
+
+
+def carry_texture(source: Path, target: Path, meta: Path) -> None:
+    """Copy a texture and its `.mcmeta`, cutting a Fusion sheet to its layout's grid.
+
+    The author's full-layout sheets are 128x128 (8 tile rows) while Fusion's
+    full template is 8x6, and the pin's tile cutter refuses a sheet whose height
+    is not an exact multiple of the grid (`horizon-client-render` sprites.rs:
+    `whole = height % (rows * side) == 0`), so no full-layout glass connects in
+    game. The rows past the template can never be indexed, so the carry keeps
+    the layout's region and the sheet becomes the grid the renderer cuts.
+    """
+    grid = fusion_grid(meta) if meta.is_file() else None
+    if grid is None:
+        shutil.copyfile(source, target)
+        if meta.is_file():
+            shutil.copyfile(meta, target.with_name(target.name + ".mcmeta"))
+        return
+    columns, rows = grid
+    with Image.open(source) as image:
+        want = (columns * 16, rows * 16)
+        if image.size[0] != want[0] or image.size[1] < want[1]:
+            raise SystemExit(f"{source}: {image.size} is not a {columns}x{rows} tile grid")
+        if image.size[1] > want[1]:
+            image.crop((0, 0, want[0], want[1])).save(target)
+        else:
+            shutil.copyfile(source, target)
+    shutil.copyfile(meta, target.with_name(target.name + ".mcmeta"))
 
 
 def cube_all(sprite: str, force_translucent: bool) -> dict:
@@ -228,6 +291,25 @@ def main() -> None:
     out = args.out
     if not (assets / "blockstates").is_dir():
         raise SystemExit(f"no upstream assets under {assets}")
+    # Every upstream recipe whose result is a carried cube, by upstream file
+    # name. A block can have more than one recipe (the alternate ethereal /
+    # dark-ethereal conversions), so selecting one recipe per block file name
+    # dropped four of them (0.2.28).
+    variant_ids = {variant[0] for variant in VARIANTS}
+    cube_recipes = {}
+    for source in sorted(recipes.glob("*.json")):
+        value = json.loads(source.read_text())
+        result = (value.get("result") or {}).get("id") or ""
+        if result.startswith("glassential:") and result.split(":", 1)[1] in variant_ids:
+            cube_recipes[source.stem] = value
+    for vid in sorted(variant_ids):
+        if f"glassential:{vid}" not in {value["result"]["id"] for value in cube_recipes.values()}:
+            raise SystemExit(f"no upstream recipe for {vid}")
+    # Later generators (gen_shapes, gen_oneway) and the tooltip slice add lang
+    # keys; read them before the wipe so a full chain run reproduces the
+    # delivered lang instead of dropping them.
+    lang_path = out / "assets/glassential/lang/en_us.json"
+    existing_lang = json.loads(lang_path.read_text()) if lang_path.is_file() else {}
     if out.exists():
         for sub in ("assets", "data"):
             shutil.rmtree(out / sub, ignore_errors=True)
@@ -278,7 +360,22 @@ def main() -> None:
             )
             sprite = f"block/{vid}_item"
             force = render_type(assets, name) != "cutout"
+        # The sprite is a Glassential texture: an unnamespaced name would resolve
+        # to minecraft:block/… and the icon would be missing (0.2.0 review repair).
+        if not sprite.startswith(("glassential:", "minecraft:")):
+            sprite = f"glassential:{sprite}"
         write_json(item_target, cube_all(sprite, force))
+    # The brush item's own model and texture (no blockstate names them).
+    painter_model = out / "assets/glassential/models/item" / f"{PAINTER}.json"
+    shutil.copyfile(assets / "models/item" / f"{PAINTER}.json", painter_model)
+    copied_models.append(painter_model)
+    painter_texture = out / "assets/glassential/textures/item" / f"{PAINTER}.png"
+    painter_texture.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(assets / "textures/item" / f"{PAINTER}.png", painter_texture)
+    write_json(
+        out / "assets/glassential/items" / f"{PAINTER}.json",
+        {"model": {"type": "minecraft:model", "model": f"glassential:item/{PAINTER}"}},
+    )
     while models:
         name = models.pop()
         target = out / "assets/glassential/models" / f"{name}.json"
@@ -303,10 +400,7 @@ def main() -> None:
             raise SystemExit(f"model names a missing texture: {source}")
         target = out / "assets/glassential/textures" / f"{texture}.png"
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, target)
-        meta = source.with_name(source.name + ".mcmeta")
-        if meta.is_file():
-            shutil.copyfile(meta, target.with_name(target.name + ".mcmeta"))
+        carry_texture(source, target, source.with_name(source.name + ".mcmeta"))
 
     # -------------------------------------------------------------- data
     total_states = 0
@@ -319,6 +413,22 @@ def main() -> None:
             declaration["properties"] = properties
         if vid in STATE_PROPERTIES:
             declaration["state_properties"] = STATE_PROPERTIES[vid]
+        if vid in COLORABLE_CUBES:
+            # The block entity renderer draws the cube, so the static model is off;
+            # glass never occludes its neighbours. The stored Light mode answers
+            # through the light_emission part, which the light engine asks only
+            # for a block declaring dynamic light. The block entity also publishes
+            # its collision (the painter's pass-through).
+            properties = {
+                **declaration.get("properties", {}),
+                "occludes": False,
+                "dynamic_light": True,
+            }
+            properties["render_shape"] = "ENTITYBLOCK_ANIMATED"
+            declaration["properties"] = properties
+            # Top-level content field (not a property): the block entity publishes
+            # its outline and collision through BlockEntityRef::set_shapes.
+            declaration["shapes_from_block_entity"] = True
         declaration["item"] = True
         write_json(out / "data/glassential/horizon/block" / f"{vid}.json", declaration)
         total_states += states
@@ -337,12 +447,21 @@ def main() -> None:
                 "random_sequence": f"glassential:blocks/{vid}",
             },
         )
-        write_json(
-            out / "data/glassential/recipe" / f"{vid}.json",
-            upgrade_recipe(json.loads((recipes / f"{vid}.json").read_text())),
-        )
     if total_states != 153:
         raise SystemExit(f"state total {total_states} != 153")
+
+    for name, value in cube_recipes.items():
+        write_json(out / "data/glassential/recipe" / f"{name}.json", upgrade_recipe(value))
+
+    # The brush: a plain item (no block), upstream's shaped recipe, one tab slot.
+    write_json(
+        out / "data/glassential/horizon/item" / f"{PAINTER}.json",
+        {"template": "minecraft:stick"},
+    )
+    write_json(
+        out / "data/glassential/recipe" / f"{PAINTER}.json",
+        upgrade_recipe(json.loads((recipes / f"{PAINTER}.json").read_text())),
+    )
 
     ids = [v[0] for v in VARIANTS]
     write_json(
@@ -361,8 +480,17 @@ def main() -> None:
         out / "data/minecraft/tags/block/mineable/pickaxe.json",
         {"values": [f"glassential:{v[0]}" for v in VARIANTS if v[0] in PICKAXE]},
     )
+    # Upstream's fluid tag (`GlassentialTags.java:60`), filled with water by
+    # `GlassentialFluid.java:23`; src/fluid.rs is the rule that reads it as the
+    # fluid ids whose faces the clear-fluid glasses hide.
+    write_json(
+        out / "data/glassential/tags/fluid/clear_fluid_glass_fluids.json",
+        {"values": ["#minecraft:water"]},
+    )
     for tab, suffix in (("functional", ""), ("blocks", "_misc")):
         items = [f"glassential:{v[0]}" for v in VARIANTS if v[5] == tab]
+        if tab == "functional":
+            items.append(f"glassential:{PAINTER}")
         write_json(
             out / "data/glassential/horizon/creative_tab" / f"glassential_tab{suffix}.json",
             {"title": TAB_TITLES[tab], "icon": TAB_ICONS[tab], "items": items},
@@ -370,7 +498,9 @@ def main() -> None:
 
     # -------------------------------------------------------------- lang
     upstream_lang = json.loads((assets / "lang/en_us.json").read_text())
-    lang = {f"block.glassential.{vid}": upstream_lang[f"block.glassential.{vid}"] for vid in ids}
+    lang = dict(existing_lang)
+    lang.update({f"block.glassential.{vid}": upstream_lang[f"block.glassential.{vid}"] for vid in ids})
+    lang[f"item.glassential.{PAINTER}"] = upstream_lang[f"item.glassential.{PAINTER}"]
     lang["itemGroup.glassential"] = TAB_TITLES["functional"]
     lang["itemGroup.glassential_misc"] = TAB_TITLES["blocks"]
     write_json(out / "assets/glassential/lang/en_us.json", lang)

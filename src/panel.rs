@@ -17,9 +17,10 @@
 /// Upstream's `Config.smartMaxPanel`: the batch size a panel's writes are handed out in.
 pub const MAX_PANEL: usize = 1024;
 
-/// The largest component the glue walks. A component beyond this is left untouched rather than
-/// written as a start-dependent subset; 4096 cells is four full batches.
-pub const MAX_SCAN: usize = MAX_PANEL * 4;
+/// The largest component the glue walks: upstream's `collectPanel` stops at 1024 cells
+/// (`SmartGlassBlock.MAX_PANEL_SIZE`). A component beyond it is left untouched rather than
+/// written as a start-dependent subset of itself.
+pub const MAX_SCAN: usize = MAX_PANEL;
 
 /// Panels one level tick starts rebuilding; the rest stay marked for the next tick.
 pub const PANELS_PER_TICK: usize = 64;
@@ -58,6 +59,13 @@ pub fn batches(len: usize, budget: usize) -> Vec<std::ops::Range<usize>> {
         .step_by(budget)
         .map(|start| start..(start + budget).min(len))
         .collect()
+}
+
+/// Whether a component of `len` cells is handled: upstream's `collectPanel` walks at most
+/// [`MAX_PANEL`] cells, so a larger connected mass is left alone rather than written as a
+/// start-dependent subset of itself.
+pub fn within_scan(len: usize) -> bool {
+    len <= MAX_SCAN
 }
 
 #[cfg(test)]
@@ -112,11 +120,24 @@ mod tests {
 
     #[test]
     fn the_scan_and_batch_bounds_agree() {
-        assert_eq!(MAX_SCAN, 4 * MAX_PANEL);
+        assert_eq!(
+            MAX_SCAN, MAX_PANEL,
+            "the scan is capped at upstream's panel limit"
+        );
         const { assert!(CELLS_PER_TICK >= MAX_PANEL) };
         assert!(
             batches(MAX_SCAN, MAX_PANEL).len() <= MAX_SCAN / MAX_PANEL,
             "a panel's batches stay within its cells"
+        );
+    }
+
+    #[test]
+    fn a_component_is_handled_only_up_to_upstreams_panel_cap() {
+        assert!(within_scan(1), "a single pane is handled");
+        assert!(within_scan(MAX_PANEL), "a panel at the cap is handled");
+        assert!(
+            !within_scan(MAX_PANEL + 1),
+            "one cell past the cap is left alone"
         );
     }
 }

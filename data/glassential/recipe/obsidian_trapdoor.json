@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "glassential:obsidian_glass"
+  },
+  "result": {
+    "id": "glassential:obsidian_trapdoor",
+    "count": 2
+  }
+}
