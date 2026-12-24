@@ -24,13 +24,13 @@ use mod_api::{
     BlockPart, BlockShapeKind, BlockSignalEvent, BlockState, BlockUpdateFlags, ClientHost,
     CommandArgumentValue, CommandInvocation, CommandSource, Compound, CubeFace, Direction,
     EntityInsideEvent, EntityRef, EntityTickListenedEvent, EntityTickPostEvent, EntityWrite, Flow,
-    Hand, HasAnalogOutputEvent, Host, HostSide, HostTransaction, InsideEffect, InteractionResult,
-    IsSignalSourceEvent, ItemPart, ItemPlace, ItemStack, LevelHost, LevelKey, LevelRandomHost,
-    LevelRef, LevelTicksHost, LevelWriteHost, LightEmissionEvent, ModelRef, NeighborChangedEvent,
-    NeighbourUpdate, PermissionLevel, PlayerRef, PlayerTickPostEvent, Registrar,
-    ScreenRenderPostEvent, ServerHost, ShouldHideAdjacentFluidFaceEvent, StateForPlacementEvent,
-    Tag, Text, TickBlockEvent, TooltipEvent, UpdateShapeEvent, UseItemEvent, UseItemOnEvent,
-    UseOnEvent, UseWithoutItemEvent, backend_of,
+    Hand, HasAnalogOutputEvent, Host, HostBlockStates, HostSide, HostTransaction, InsideEffect,
+    InteractionResult, IsSignalSourceEvent, ItemPart, ItemPlace, ItemStack, LevelHost, LevelKey,
+    LevelRandomHost, LevelRef, LevelTicksHost, LevelWriteHost, LightEmissionEvent, ModelRef,
+    NeighborChangedEvent, NeighbourUpdate, PermissionLevel, PlayerRef, PlayerTickPostEvent,
+    Registrar, ScreenRenderPostEvent, ServerHost, ShouldHideAdjacentFluidFaceEvent,
+    StateForPlacementEvent, Tag, Text, TickBlockEvent, TooltipEvent, UpdateShapeEvent,
+    UseItemEvent, UseItemOnEvent, UseOnEvent, UseWithoutItemEvent, backend_of,
 };
 
 use crate::connect::{Face, Links};
@@ -1181,9 +1181,18 @@ impl ItemPart for Painter {
 /// reads the block entity and edits the held stack directly ([`ItemPlace::PlayerHand::edit`],
 /// the same live-stack write the GUI's command uses).
 ///
-/// The other-block colour fallback is not ported: upstream reads a `BlockColors` tint, and
-/// the pin's tint read (`ClientHost::block_tint_color`) is client-only with no client→server
-/// component write, while `block_state_map_color` answers a `MapColor` id, not its RGB.
+/// The other-block colour fallback, upstream's step 2 (`MapColor.col` when no
+/// `BlockColors` tint applies). Step 1 stays a gap: `ClientHost::block_tint_color`
+/// is client-only with no client→server component write. The pin exposes the
+/// state's `MapColor.id` and decodes a packed pixel to RGBA at full shade, which
+/// equals `MapColor.col` (`horizon-items/src/blocks.rs:map_color_rgba`).
+fn map_color_of(host: &dyn ServerHost, state: BlockState) -> Option<u32> {
+    let facts = host.block_states();
+    let id = facts.map_color(state)?;
+    let packed = crate::painter::map_color_packed(id)?;
+    crate::painter::map_color_rgb(facts.map_color_rgba(packed)?)
+}
+
 fn eyedrop(host: &mut dyn ServerHost, event: &mut UseOnEvent<'_>) -> Option<InteractionResult> {
     let entity = host.entity(event.player_entity_id as u32)?;
     if backend_of(&*host)?.entity_is_shift_key_down(entity) != Some(true) {
@@ -1191,21 +1200,26 @@ fn eyedrop(host: &mut dyn ServerHost, event: &mut UseOnEvent<'_>) -> Option<Inte
     }
     let player = host.player(event.player)?;
     let level = backend_of(&*host)?.player_level(player)?;
-    let block = level.block(&*host, event.pos)?;
-    if !crate::paint::is_colorable(&block.id(&*host)) {
-        return None;
-    }
-    let block_entity = host.block_entity(level, event.pos)?;
-    let data = block_entity.data(&*host)?;
-    let block_settings = crate::painter::Settings::from_parts(
-        int_tag(&data, crate::paint::COLOR).map(|color| color as u32),
-        string_tag(&data, crate::light::LIGHT).as_deref(),
-        int_tag(&data, crate::painter::REDSTONE),
-        string_tag(&data, crate::painter::PASS).as_deref(),
-        flag_tag(&data, crate::painter::INVISIBLE),
-        false,
-    );
-    let settings = crate::painter::eyedropped(settings_of(event.stack), block_settings);
+    let state = level.block_state(&*host, event.pos)?;
+    let settings = if crate::paint::is_colorable(&state.block().id(&*host)) {
+        let block_entity = host.block_entity(level, event.pos)?;
+        let data = block_entity.data(&*host)?;
+        let block_settings = crate::painter::Settings::from_parts(
+            int_tag(&data, crate::paint::COLOR).map(|color| color as u32),
+            string_tag(&data, crate::light::LIGHT).as_deref(),
+            int_tag(&data, crate::painter::REDSTONE),
+            string_tag(&data, crate::painter::PASS).as_deref(),
+            flag_tag(&data, crate::painter::INVISIBLE),
+            false,
+        );
+        crate::painter::eyedropped(settings_of(event.stack), block_settings)
+    } else {
+        let color = map_color_of(&*host, state)?;
+        crate::painter::Settings {
+            color,
+            ..settings_of(event.stack)
+        }
+    };
     let place = ItemPlace::PlayerHand {
         player: event.player,
         hand: event.hand,

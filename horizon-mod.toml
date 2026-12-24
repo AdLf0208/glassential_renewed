@@ -1,6 +1,6 @@
 id = "glassential"
 name = "Glassential Renewed"
-version = "0.2.33"
+version = "0.2.34"
 description = """Twenty-four full-cube glasses for 26.4.1: ethereal, ghostly, luminous, redstone, smart, stone, ice, iron, obsidian, gravity, clear-fluid and lamp glasses, with their silk-touch loot, recipes, tags and creative tabs."""
 authors = ["Big_Energy (upstream)", "Horizon native mod contributors"]
 # The SDK package (mod API 0.2): one flat .hmod carrying the blocks in data/ and assets/,

@@ -60,10 +60,14 @@
 #      colour and must fail (src/painter.rs, support::PainterUi);
 #   2h6. the brush's eyedropper: a sneak click on a painted colour-able block
 #      copies its whole settings set into an unconfigured brush (read with
-#      `data get entity @s SelectedItem`) while keeping the brush's area flag,
-#      a sneak click on stone copies nothing and opens no screen;
-#      SELFTEST=eyedropper asserts the brush stayed unconfigured and must fail
-#      (src/painter.rs eyedropped, support::eyedrop);
+#      `data get entity @s SelectedItem`) while keeping the brush's area flag;
+#      on a non-colour-able block it falls back to that block's map colour
+#      (`diamond_block` 0x5CDBD5, `stone` 0x707070) keeping the other settings,
+#      while a `MapColor.NONE` block (`glass`) copies nothing and opens no
+#      screen; SELFTEST=eyedropper asserts the brush stayed unconfigured and
+#      SELFTEST=eyedrop-map-color asserts the diamond colour was not copied, both
+#      must fail (src/painter.rs eyedropped/map_color_packed/map_color_rgb,
+#      support::eyedrop);
 #   2h7. the painter's redstone mirror: a brush carrying `Redstone:7` paints a
 #      colour-able block and a comparator beside it reads `OutputSignal=7`
 #      while an unpainted control's comparator reads 0; repainting the same
@@ -183,8 +187,8 @@
 set -euo pipefail
 export LC_ALL=C
 
-CLONE=/home/adlf/Desktop/all_the_mods_10_rust_rewrite
-PORT=$CLONE/ports/glassential
+CLONE=${CLONE:-$PWD}
+PORT=${PORT:-$CLONE}
 # The control binary is the shared one at the campaign pin (same protocol as a launcher build).
 CTL=${CTL:-$CLONE/ports/_shared/bin/horizon-ee172b7/horizon-ctl}
 # No default: only a launcher-built game carries this package's code.
@@ -399,7 +403,7 @@ echo "128/128 clear-fluid states bind (64 per glass); 153 distinct states in all
 # through `/data merge block`'s own path (`support::Colorable`; the pure rule is
 # `src/paint.rs`). This phase proves the colour half: the block entity stores
 # the brush's colour and the drawn cube wears it. Dynamic light emission,
-# pass-through collision, the painter's GUI and the eyedropper stay gaps.
+# pass-through collision and the painter's GUI stay gaps.
 say "the brush paints colour-able glass: the block entity stores the colour and the cube wears it"
 ctl command "gamemode creative @s" >/dev/null
 ctl command "clear @s" >/dev/null
@@ -782,10 +786,11 @@ echo "a held drag stores the release position, and a hue drag follows too"
 # ------------------------------------------------------ the brush's eyedropper
 # Upstream's shift+right-click copies a block into the brush
 # (`GlassPainterItem.useOn`'s shift branch): from colour-able glass its whole
-# `GlassSettings`, from any other block only a tint/map colour. The port keeps
-# the colour-able half: the brush's `use_on` Part reads the block entity and
-# writes the held brush through `ItemPlace::PlayerHand::edit`
-# (`support::eyedrop`); the tint/map-colour fallback is a recorded gap.
+# `GlassSettings`, from any other block only a tint/map colour. The brush's
+# `use_on` Part reads the block entity (or the state's `MapColor` id decoded to
+# RGB through `block_state_map_color_rgba`) and writes the held brush through
+# `ItemPlace::PlayerHand::edit` (`support::eyedrop`). Upstream's `BlockColors`
+# tint handler (step 1) stays a gap: the pin's tint read is client-only.
 say "the brush's eyedropper copies a painted block's settings on a sneak click"
 sneak_at() { # X Y Z
     ctl tp "$1.5" 80 "$(( $3 + 2 )).5" >/dev/null || fail "tp for the sneak click failed"
@@ -821,13 +826,33 @@ echo "after the eyedropper: Color=$eye_color Light=$eye_light Redstone=$eye_reds
 [ "$eye_redstone" = "7" ] || fail "the eyedropper stored Redstone=$eye_redstone, expected 7"
 [ "$eye_pass" = "players" ] || fail "the eyedropper stored Pass=$eye_pass, expected players"
 [ "$eye_area" = "1b" ] || fail "the eyedropper changed the brush's Area to $eye_area, expected 1b"
-# The control: a sneak click on a block that is no colour-able glass copies nothing and
-# never opens the painter screen (upstream's `use` passes while sneaking).
-ctl setblock 76 80 10 minecraft:stone >/dev/null || fail "setblock the eyedropper control failed"
+# The map-colour fallback on a non-colour-able block: upstream's step 2
+# (`MapColor.col` when no `BlockColors` tint applies). `diamond_block` has map
+# colour 0x5CDBD5 (6085589); `stone` has 0x707070 (7368816). The brush keeps its
+# other settings (`Light`, `Redstone`, `Pass`, `Area`).
+ctl setblock 76 80 10 minecraft:diamond_block >/dev/null || fail "setblock the eyedropper map-colour source failed"
+sneak_at 76 80 10
+map_color=$(item_field Color)
+map_light=$(item_field Light)
+map_redstone=$(item_field Redstone)
+map_pass=$(item_field Pass)
+map_area=$(item_field Area)
+echo "after the diamond_block sneak click: Color=$map_color Light=$map_light Redstone=$map_redstone Pass=$map_pass Area=$map_area"
+[ "$map_color" = "6085589" ] || fail "the eyedropper map-colour fallback stored Color=$map_color, expected 6085589 (0x5CDBD5)"
+[ "$map_light" = "$eye_light" ] && [ "$map_redstone" = "$eye_redstone" ] && [ "$map_pass" = "$eye_pass" ] && [ "$map_area" = "$eye_area" ] \
+    || fail "the map-colour fallback changed the brush's other settings (Light=$map_light Redstone=$map_redstone Pass=$map_pass Area=$map_area)"
+ctl setblock 76 80 10 minecraft:stone >/dev/null || fail "setblock the eyedropper stone source failed"
+sneak_at 76 80 10
+stone_color=$(item_field Color)
+echo "after the stone sneak click: Color=$stone_color"
+[ "$stone_color" = "7368816" ] || fail "the eyedropper map-colour fallback stored Color=$stone_color, expected 7368816 (0x707070)"
+# The control: `glass` has `MapColor.NONE` (0), so it copies nothing and never
+# opens the painter screen (upstream's `use` passes while sneaking).
+ctl setblock 76 80 10 minecraft:glass >/dev/null || fail "setblock the eyedropper control failed"
 sneak_at 76 80 10
 control_color=$(item_field Color)
 echo "after the control sneak click: Color=$control_color"
-[ "$control_color" = "255" ] || fail "the control sneak click changed the brush's Color to $control_color"
+[ "$control_color" = "7368816" ] || fail "the control sneak click changed the brush's Color to $control_color"
 [ "$(ctl screen | jq -r '.screen')" = "playing" ] || fail "a sneak click opened the painter screen"
 ctl setblock 76 80 6 minecraft:air >/dev/null
 ctl setblock 76 80 10 minecraft:air >/dev/null
@@ -838,7 +863,12 @@ if [ "$SELFTEST" = eyedropper ]; then
     [ "$eye_color" = "none" ] || fail "SELFTEST eyedropper (selftest: must fail): the brush read Color=$eye_color after the sneak click; the inverted assertion did not observe its false premise"
     fail "SELFTEST eyedropper (selftest: must fail): the brush stayed unconfigured as asserted"
 fi
-echo "the eyedropper copied the block's settings into the brush and kept its area flag; the stone control copied nothing"
+if [ "$SELFTEST" = eyedrop-map-color ]; then
+    # The inverted assertion: the brush is claimed to have kept the colour-able glass's colour.
+    [ "$map_color" = "255" ] || fail "SELFTEST eyedrop-map-color (selftest: must fail): the brush read Color=$map_color after the diamond_block sneak click; the inverted assertion did not observe its false premise"
+    fail "SELFTEST eyedrop-map-color (selftest: must fail): the brush kept the colour-able glass's colour as asserted"
+fi
+echo "the eyedropper copied the block's settings into the brush, fell back to the map colour (diamond_block 6085589, stone 7368816), and kept its area flag; the glass control copied nothing"
 
 # ------------------------------------------- the painter's redstone mirror
 # Upstream's `ColorableGlass` answers `hasAnalogOutputSignal` true and
@@ -2715,4 +2745,4 @@ ctl setblock 7 80 5 "glassential:glass_light[powered=true]" >/dev/null 2>&1 || t
 [ "$(block_state 7 80 5)" = "minecraft:air" ] || fail "glass_light accepted a state it does not declare"
 echo "unknown ids and undeclared states are refused"
 
-echo "PASS: 153 states bind, 6/6 luminous glasses emit 15, dark ethereal blocks light, the brush paints colour-able glass and its block entity stores the colour while the cube draws it, a brush carrying a light setting makes the painted block emit 15 while the unpainted control stays dark, a Light:dark brush stores dark, emits 0 and keeps the painted face's colour, a Pass:all painted block lets a player fall through while a Pass:none control is solid, redstone glass powers a lamp while ethereal glass does not, smart glass frosts its signal-touched panel and clears it, a 1024-cell panel frosts end to end while a 1025-cell one is left alone, one-way glass places opposite the look, draws its mimic on all six opaque faces while the far side stays see-through (the tinted variant darker than the plain one) and its click rules hold, clear-fluid glass derives its six face connections from its own kind, every glass needs silk touch while vanilla tinted glass does not, the five basic recipes and all 28 full-cube recipes craft, the brush and 24 block items give and the two tabs list 123, the block items place, and unknown ids are refused"
+echo "PASS: 153 states bind, 6/6 luminous glasses emit 15, dark ethereal blocks light, the brush paints colour-able glass and its block entity stores the colour while the cube draws it, a brush carrying a light setting makes the painted block emit 15 while the unpainted control stays dark, a Light:dark brush stores dark, emits 0 and keeps the painted face's colour, a Pass:all painted block lets a player fall through while a Pass:none control is solid, redstone glass powers a lamp while ethereal glass does not, smart glass frosts its signal-touched panel and clears it, a 1024-cell panel frosts end to end while a 1025-cell one is left alone, one-way glass places opposite the look, draws its mimic on all six opaque faces while the far side stays see-through (the tinted variant darker than the plain one) and its click rules hold, clear-fluid glass derives its six face connections from its own kind, every glass needs silk touch while vanilla tinted glass does not, the five basic recipes and all 28 full-cube recipes craft, the brush's eyedropper copies a painted block's whole settings and falls back to a non-colour-able block's map colour while a MapColor.NONE block copies nothing, the brush and 24 block items give and the two tabs list 123, the block items place, and unknown ids are refused"
