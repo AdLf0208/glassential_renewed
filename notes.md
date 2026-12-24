@@ -4259,3 +4259,67 @@ Skills: superpowers/using-superpowers, writing-plans, test-driven-development, s
 - **Family:** the painter's remaining pin gaps: dark-mode light blocking (`ColorableGlassBlock.getLightBlock` - no light-blocking hook at ee172b7; only `light_emission` is exposed) and the per-entity pass-through classes (`PassMode.lets` for animals/hostile/not_players - `BlockEntityRef::set_shapes` is entity-agnostic), plus the eyedropper's tint/map-colour fallback for non-colour-able blocks.
 - **Tier fit:** data tier + painter client half already shipped (`src/paint.rs`, `src/painter.rs`, `src/support.rs`); no new tier, blocked on the pin symbols `getLightBlock` / entity-aware `set_shapes`.
 - **In-game assertion:** paint a `Light:dark` cube and read the adjacent light level through `ctl block`/`data` on a torch-lit neighbour (expected 0 with dark, 15 with light); paint `Pass:animals` and drop a cow (`ctl summon`) through the block while the player stands on it (player solid, cow passes), `SELFTEST=pass-animals` inverting the cow assertion and failing `EXIT:1`.
+
+## Slice 35 - the eyedropper's map-colour fallback (0.2.34, 2026-12-25)
+
+**Pin: Horizon/SDK `ee172b7b26ebc080a62d0914363e5e3c4de68c84`, horizon-mixins `4b21053b491513f3991272cca1898e39889de06c`, launcher 0.2.123, game 26.4.1.** Version 0.2.33 -> **0.2.34** (a product change: a sneak brush click on a non-colour-able block now copies its `MapColor` RGB into the brush). Registry `main` head at the gate **0.2.33** (kind `native-mod`, owner `AdLf0208`), no open PR/MR, so 0.2.34 is unused. Class **content**, tier **data**; this slice is the painter's client half already shipped (`src/paint.rs`, `src/painter.rs`, `src/support.rs`), extended to upstream `GlassPainterItem.copyFromBlock`'s step 2 (`MapColor` fallback) on the server.
+
+### Gate and surface re-derivation (re-run this session)
+
+- Licence: `licence-gate.py glassential` -> `glassential: MIT  status=ported -> dispatchable` (exit 0); `dispatch-gate.py glassential` -> `OURS on main (status=ported): publish an Update, never an Add` (exit 0); `precheck-mod.py` exit 3 = continuation.
+- Manifest already at `ee172b7` / `4b21053b` / game 26.4.1; no re-cut needed, no double-bump. Pre-slice delivered package: `glassential.hmod` 685,170 B, sha256 `de63db957bc0baf4c4fa51dd93a390696fcb040a6ed155a9b230e49d944c23fe` (0.2.33).
+- Surface facts re-derived from `ports/_shared/sdk/ee172b7/`:
+  - `surface.json`: no `getLightBlock`/light-blocking hook exists; `hook:light_emission` is emission only (`api-source/crates/horizon-mod-vocab/src/hooks/light_emission.rs`); `type:BlockEntityShapes` (`block_entity_shapes.rs:3`) is entity-agnostic and `hook:vanilla_block_shapes` (`content_declarations.rs:163`) overrides only `minecraft:` blocks with `ShapeEntityKind` (`Item`, `Player`, `Living`, `Other`, no animals/hostile split). Dark-mode light blocking and per-entity `PassMode.lets` remain `blocked(getLightBlock)` / `blocked(entity-aware set_shapes)`.
+  - `api-source/crates/horizon-mod-vocab/src/host/block_states.rs:185-192` exposes `block_state_map_color` (MapColor id) and `block_state_map_color_rgba` (packed pixel -> RGBA), and `crates/horizon-items/src/blocks.rs:103-128` defines `MAP_COLORS`/`map_color_rgba`: shade index 2 has modifier 255, so `map_color_rgba((id << 2) | 2)` equals `MapColor.col`. Upstream `GlassPainterItem.java:128-145` reads `BlockColors` tint first, then `MapColor`; step 2 is therefore expressible on the server through `HostBlockStates::block_states()`.
+  - Prepared 26.4.1 `gameplay-facts.json` + `facts.json`: `minecraft:diamond_block` map colour `0x5CDBD5` (6085589), `minecraft:stone` `0x707070` (7368816), `minecraft:glass` `0` (`MapColor.NONE`).
+
+### TDD (hosted, `test/github-actions-glassential`, `ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04`)
+
+- Red **51668045789**: 138 passed; **2 failed** - `painter::tests::the_map_color_packed_pixel_selects_full_shade` and `painter::tests::the_eyedropper_decodes_a_map_color_rgb` against stubs returning `None`; ladder `EXIT:101`, e2e skipped by `needs: ladder`.
+- Implementation iterations (never accepted as evidence): **51669617128** fmt `EXIT:1`, **51671140419** compile `E0599` (needed `HostBlockStates::block_states()` instead of Host supertrait methods, and `LevelRef::block_state` for `BlockState`), **51672799687** fmt `EXIT:1` (import wrapping), **51673323596** clippy `EXIT:101` (`then` -> `then_some`). All fixed from the mirrored runner logs.
+- Green default + generic inversion **51675136173** (success; `SHOT_GATE=PASS run=51675136173 frames=53`; dispatch via `gh workflow run` after `gh-slice.sh dispatch` admission refused on queue backlog): `fmt` `EXIT:0`, `clippy` `EXIT:0` (0 warnings), **140 passed; 0 failed**, package x2 `BUILD_CMP=identical`, `CHECK_EXIT=0`, `FITS_EXIT=0`; `e2e-human.log` `PASS` + `EXIT:0`, generic `SELFTEST=1` `FAIL: SELFTEST painter (selftest, must fail): the painted block read 255, not the default white...` + `EXIT:1`.
+- Named family inversion **51679033659** (`gh workflow run -f selftest_name=eyedrop-map-color`, success; `SHOT_GATE=PASS run=51679033659 frames=53`): default leg `PASS` + `EXIT:0`; inverted leg `FAIL: SELFTEST eyedrop-map-color (selftest: must fail): the brush read Color=6085589 after the diamond_block sneak click; the inverted assertion did not observe its false premise` + `EXIT:1`.
+
+### In-game proof (hosted, `e2e-human.log`)
+
+- `after the eyedropper: Color=255 Light=light Redstone=7 Pass=players Area=1b` (painted colour-able glass copies every setting).
+- `after the diamond_block sneak click: Color=6085589 Light=light Redstone=7 Pass=players Area=1b`; `after the stone sneak click: Color=7368816`; `after the control sneak click: Color=7368816` (`minecraft:glass` has `MapColor.NONE`, so no write), and the screen stayed `playing`.
+- All prior families remain green in the same run (153 states, 6/6 luminous, dark ethereal, painter GUI/eyedropper/redstone mirror/whole-panel, smart panel 1024/1025, dark mode + pass-through, one-way placement/tinted faces, clear-fluid, silk touch, 28 recipes, 123 tab entries).
+
+### Coverage and remaining gaps
+
+| Family | Status |
+|---|---|
+| brush eyedropper: colour-able full settings | tested (0.2.19; re-run 51675136173) |
+| brush eyedropper: `MapColor` fallback on non-colour-able blocks | tested (0.2.34: `diamond_block` 6085589, `stone` 7368816, `glass` no write; `SELFTEST=eyedrop-map-color` `EXIT:1`) |
+| brush eyedropper: `BlockColors` tint handler (step 1: grass, leaves, water) | blocked(client-only `ClientHost::block_tint_color`, no client→server component write) |
+| dark-mode light absorption (`ColorableGlassBlock.getLightBlock`) | blocked(getLightBlock: no light-blocking hook at ee172b7, only `light_emission`) |
+| per-entity pass-through (`PassMode.lets` for animals/hostile/not_players) | blocked(entity-aware `set_shapes`: `BlockEntityRef::set_shapes` is entity-agnostic; `ShapeEntityKind` has no animals/hostile split) |
+
+Deviations recorded: the map-colour fallback is performed on the server where the pin exposes `BlockStates`, whereas upstream reads `BlockColors` on the client and sends `GlassPainterPacket`; stepping through an untinted block's map colour matches upstream's step 2 exactly (shade 2 = 255). Upstream defects fixed: none.
+
+### Verification (0.2.34, this pin)
+
+| Check | Result |
+|---|---|
+| Unit tests (hosted ladder, 51675136173 and 51679033659) | **140 passed, 0 failed** (138 baseline + `map_color_packed_pixel_selects_full_shade` + `eyedropper_decodes_a_map_color_rgb`) |
+| fmt / clippy | `EXIT:0` / `EXIT:0` (0 warnings) |
+| Package | hosted x2, `BUILD_CMP=identical`; `glassential.hmod` **686,318 B**, SHA-256 `af1a29d06a01380a3f575f9c25520b1b67da79c10ede89bd63d6f19b80b93766`; `CHECK_EXIT=0`, `FITS_EXIT=0` |
+| e2e gates | `check-e2e-logs.py glassential --strict --shots`, `check-slice.py glassential --strict --shots` exit 0; `SHOT_GATE=PASS` on both runs |
+| Gates | `check-skills.py --notes ports/glassential --strict`, `--vision`, `--ci`, `--cf` exit 0 |
+
+Visual: screenshots read-open 8 frame(s), sha256 54dea7b4aaa407f1e00fd4a8e68751b0ce810baa707e69250812626d849b7d0a (painter-gui-open, run 51675136173), 16e6c24458d2e2c078a3317830c742bbbb346ca7340ba0effba716644f03b17d (painter-gui-picked, run 51675136173), b86d57d038cad8113ad24b5c8a35271985789005a99e29111310bc702095dce8 (painter-gui-tint, run 51675136173), 6ba6b51f975b02e6b8f84cc727fa4265b0e56ade3004f8ffea0d2df748b53dc8 (paint-red, run 51675136173), ce0b3d6f4ad4eced466c7283ee2b37042366a98dd32b338023407b4481506022 (paint-blue, run 51675136173), baeaefc9d42f2b0cc12fdbe8111519665647d95199c078b607295a52e3acad1a (paint-control, run 51675136173), 93ab4c0fb1f462cbfa3acdc12bbf87aad329a79bc5d6690072c4851a034dc808 (painter-dark, run 51675136173), 1c708fcf50e5e4cf5dcd72eed083bff5b92f75b6ec2984778807c56ff5de6333 (oneway-east-mimic, run 51675136173), verdict recorded (every frame agrees with its parsed assertion; the eyedropper fallback is read through `ctl` item data in the same default leg), PNGs deleted
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04; the push-triggered 51668045789, 51669617128, 51671140419, 51672799687, 51673323596, 51675136173 and the manual `gh workflow run -f selftest_name=eyedrop-map-color` 51679033659 on test/github-actions-glassential); single backend: no other backend tried
+
+Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices
+
+### Changelog (0.2.34)
+
+> **0.2.34 - the eyedropper's map-colour fallback.** A sneak brush click on a non-colour-able block decodes the state's `MapColor` id at full shade (`block_state_map_color` + `block_state_map_color_rgba`) and copies its RGB into the brush while keeping the other settings and the area flag: `diamond_block` stores `Color=6085589` and `stone` `7368816`, while `minecraft:glass` (`MapColor.NONE`) copies nothing. Upstream's client-only `BlockColors` tint handler, dark-mode light absorption and per-entity `PassMode.lets` remain pin gaps. 140 unit tests; `SELFTEST=eyedrop-map-color` inverts the diamond assertion and fails `EXIT:1`.
+
+## Next slice
+
+- **Family:** only pin-blocked rows remain at `ee172b7` (`ColorableGlassBlock.getLightBlock`, `PassMode.lets` for animals/hostile/not_players, and the eyedropper's client-only `BlockColors` tint handler); re-gate every blocked row on the first pin that exposes a light-blocking hook, entity-aware `BlockEntityRef::set_shapes` (or animals/hostile `ShapeEntityKind`), or a client→server component write.
+- **Tier fit:** data tier + painter client half already shipped (`src/paint.rs`, `src/painter.rs`, `src/support.rs`); no new tier, blocked on pin symbols `getLightBlock`, entity-aware `set_shapes`, and client `block_tint_color` write-back.
+- **In-game assertion (when unblocked):** paint a `Light:dark` cube and read the adjacent light level through `ctl light` on a torch-lit neighbour (expected 0 with dark, 15 with light); paint `Pass:animals` and drop a cow (`ctl summon`) through the block while the player stands on it (player solid, cow passes), `SELFTEST=pass-animals` inverting the cow assertion and failing `EXIT:1`; sneak-click `minecraft:grass_block` with the brush and assert `Color` matches its `BlockColors` tint rather than its `MapColor`.

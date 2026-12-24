@@ -1,11 +1,11 @@
-# Package receipt — glassential 0.2.33
+# Package receipt — glassential 0.2.34
 
 | field | value |
 |---|---|
-| version | `0.2.33` |
+| version | `0.2.34` |
 | file | `glassential.hmod` |
-| bytes | 685,170 |
-| sha256 | `de63db957bc0baf4c4fa51dd93a390696fcb040a6ed155a9b230e49d944c23fe` |
+| bytes | 686,318 |
+| sha256 | `af1a29d06a01380a3f575f9c25520b1b67da79c10ede89bd63d6f19b80b93766` |
 | source | this tag — the tree here is the source that produced the archive |
 | game | 26.3 |
 | horizon | `ee172b7b26ebc080a62d0914363e5e3c4de68c84` |

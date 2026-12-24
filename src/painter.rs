@@ -352,6 +352,18 @@ pub fn eyedropped(brush: Settings, block: Settings) -> Settings {
     }
 }
 
+/// The packed map pixel to decode for a `MapColor.id` (`1..=61`), with the
+/// full-brightness shade index so the decoded RGB equals `MapColor.col`.
+pub fn map_color_packed(id: u8) -> Option<u8> {
+    (1..=61).contains(&id).then_some((id << 2) | 2)
+}
+
+/// The RGB of a decoded map colour, or `None` for a transparent one
+/// (`MapColor.NONE` and undefined ids decode to `[0, 0, 0, 0]`).
+pub fn map_color_rgb(rgba: [u8; 4]) -> Option<u32> {
+    (rgba[3] != 0).then(|| u32::from(rgba[0]) << 16 | u32::from(rgba[1]) << 8 | u32::from(rgba[2]))
+}
+
 /// What a click did to the settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Click {
@@ -891,6 +903,23 @@ mod tests {
         assert_eq!(copied.pass, Pass::Players, "the block's pass mode");
         assert!(!copied.invisible, "the block's invisible flag");
         assert!(copied.whole, "the brush's area flag is kept");
+    }
+
+    /// The map-colour fallback asks for a full-brightness pixel of a real palette id.
+    #[test]
+    fn the_map_color_packed_pixel_selects_full_shade() {
+        assert_eq!(map_color_packed(31), Some((31 << 2) | 2));
+        assert_eq!(map_color_packed(1), Some(6));
+        assert_eq!(map_color_packed(0), None, "MapColor.NONE");
+        assert_eq!(map_color_packed(62), None, "undefined id");
+    }
+
+    /// A decoded map colour supplies its RGB unless it is transparent.
+    #[test]
+    fn the_eyedropper_decodes_a_map_color_rgb() {
+        assert_eq!(map_color_rgb([0x5C, 0xDB, 0xD5, 255]), Some(0x5C_DB_D5));
+        assert_eq!(map_color_rgb([0x70, 0x70, 0x70, 255]), Some(0x70_70_70));
+        assert_eq!(map_color_rgb([0, 0, 0, 0]), None);
     }
 
     /// An unpainted colour-able block carries `GlassSettings.DEFAULT`: the five
